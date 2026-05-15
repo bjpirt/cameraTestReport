@@ -273,6 +273,11 @@ export function Sidebar({
                       <p className="text-sm text-gray-500 mt-1">
                         {camera.metadata.serviceDate || "No date"}
                       </p>
+                      {camera.metadata.serialNumber && (
+                        <p className="text-sm text-gray-500 truncate">
+                          S/N: {camera.metadata.serialNumber}
+                        </p>
+                      )}
                       {camera.metadata.customerName && (
                         <p className="text-sm text-gray-400 truncate">
                           {camera.metadata.customerName}

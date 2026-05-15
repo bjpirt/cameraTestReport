@@ -52,6 +52,33 @@ describe("Reports Sidebar", () => {
     });
   });
 
+  it("displays the serial number in the report list", () => {
+    // Add make and serial number to the report
+    cy.contains("e.g. Nikon").click();
+    cy.get("#field-make").clear().type("Canon");
+    cy.get("#field-make").blur();
+    cy.contains("e.g. 1234567").click();
+    cy.get("#field-serial").clear().type("SN-12345");
+    cy.get("#field-serial").blur();
+
+    // Open sidebar and verify serial number appears
+    cy.get('[aria-label="Open reports menu"]').click();
+    cy.get('[role="dialog"]').within(() => {
+      cy.contains("S/N: SN-12345").should("exist");
+    });
+  });
+
+  it("does not display a serial number line when serial is empty", () => {
+    cy.contains("e.g. Nikon").click();
+    cy.get("#field-make").clear().type("Canon");
+    cy.get("#field-make").blur();
+
+    cy.get('[aria-label="Open reports menu"]').click();
+    cy.get('[role="dialog"]').within(() => {
+      cy.contains("S/N:").should("not.exist");
+    });
+  });
+
   it("switches between reports", () => {
     // Add data to first report
     cy.contains("e.g. Nikon").click();
