@@ -40,10 +40,12 @@ describe("Reports Sidebar", () => {
     cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("New Report").click();
 
-    // Should show 2 reports now
-    cy.contains("2 reports").should("exist");
+    // Sidebar should close automatically
+    cy.get('[role="dialog"]').should("not.be.visible");
 
-    // The sidebar should show both "Canon" (old report) and "Untitled Report" (new one)
+    // Reopen sidebar to verify both reports exist
+    cy.get('[aria-label="Open reports menu"]').click();
+    cy.contains("2 reports").should("exist");
     cy.get('[role="dialog"]').within(() => {
       cy.contains("Canon").should("exist");
       cy.contains("Untitled Report").should("exist");
@@ -56,10 +58,9 @@ describe("Reports Sidebar", () => {
     cy.get("#field-make").clear().type("Canon");
     cy.get("#field-make").blur();
 
-    // Create second report with different data
+    // Create second report with different data (sidebar closes automatically)
     cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("New Report").click();
-    cy.get('[aria-label="Close sidebar"]').click();
 
     cy.contains("e.g. Nikon").click();
     cy.get("#field-make").clear().type("Nikon");
@@ -84,9 +85,12 @@ describe("Reports Sidebar", () => {
   });
 
   it("deletes a report with confirmation", () => {
-    // Create a second report first
+    // Create a second report first (sidebar closes automatically)
     cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("New Report").click();
+
+    // Reopen sidebar to access delete
+    cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("2 reports").should("exist");
 
     // Click delete on a report (first click shows confirmation)
@@ -139,10 +143,9 @@ describe("Reports Sidebar", () => {
         cy.get('input[type="date"]').blur();
       });
 
-    // Create new report (will have today's date)
+    // Create new report (will have today's date - sidebar closes automatically)
     cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("New Report").click();
-    cy.get('[aria-label="Close sidebar"]').click();
 
     cy.contains("e.g. Nikon").click();
     cy.get("#field-make").clear().type("NewCamera");
@@ -164,7 +167,6 @@ describe("Reports Sidebar", () => {
 
     cy.get('[aria-label="Open reports menu"]').click();
     cy.contains("New Report").click();
-    cy.get('[aria-label="Close sidebar"]').click();
 
     cy.contains("e.g. Nikon").click();
     cy.get("#field-make").clear().type("Nikon");
