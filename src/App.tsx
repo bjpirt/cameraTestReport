@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
 import { CameraMetadataForm } from "./components/CameraMetadataForm";
+import { TestSelector } from "./components/TestSelector";
 import { ShutterTestSection } from "./components/ShutterTestSection";
 import { ActionsPerformed } from "./components/ActionsPerformed";
 import { Notes } from "./components/Notes";
@@ -27,12 +28,16 @@ export function App() {
     notes,
     showBeforeColumn,
     showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+    lightMeter,
     setMetadata,
     setReadings,
     setActions,
     setNotes,
     setShowBeforeColumn,
     setShowMultipleMeasurements,
+    setEnabledTests,
     cameras,
     currentCameraId,
     onAddCamera,
@@ -42,8 +47,28 @@ export function App() {
   } = usePersistedCamera();
 
   const handleDownloadJson = useCallback(() => {
-    downloadReportAsJson(metadata, readings, actions, notes);
-  }, [metadata, readings, actions, notes]);
+    downloadReportAsJson({
+      metadata,
+      readings,
+      actions,
+      notes,
+      showBeforeColumn,
+      showMultipleMeasurements,
+      enabledTests,
+      autoExposure,
+      lightMeter,
+    });
+  }, [
+    metadata,
+    readings,
+    actions,
+    notes,
+    showBeforeColumn,
+    showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+    lightMeter,
+  ]);
 
   const handleDownloadPdf = useCallback(async () => {
     let graphImageDataUrl: string | undefined;
@@ -62,9 +87,10 @@ export function App() {
       notes,
       showBeforeColumn,
       showMultipleMeasurements,
+      enabledTests,
       graphImageDataUrl,
     });
-  }, [metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements]);
+  }, [metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, enabledTests]);
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -156,16 +182,19 @@ export function App() {
             onChange={setMetadata}
             onNavigateToReadings={handleNavigateToReadings}
           />
-          <ShutterTestSection
-            ref={graphRef}
-            readings={readings}
-            onChange={setReadings}
-            showBeforeColumn={showBeforeColumn}
-            onShowBeforeColumnChange={setShowBeforeColumn}
-            showMultipleMeasurements={showMultipleMeasurements}
-            onShowMultipleMeasurementsChange={setShowMultipleMeasurements}
-            liveDataMode={metadata.liveDataMode}
-          />
+          <TestSelector enabledTests={enabledTests} onChange={setEnabledTests} />
+          {enabledTests.includes("shutter") && (
+            <ShutterTestSection
+              ref={graphRef}
+              readings={readings}
+              onChange={setReadings}
+              showBeforeColumn={showBeforeColumn}
+              onShowBeforeColumnChange={setShowBeforeColumn}
+              showMultipleMeasurements={showMultipleMeasurements}
+              onShowMultipleMeasurementsChange={setShowMultipleMeasurements}
+              liveDataMode={metadata.liveDataMode}
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <ActionsPerformed actions={actions} onChange={setActions} />
             <Notes notes={notes} onChange={setNotes} />

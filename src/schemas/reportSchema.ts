@@ -35,6 +35,64 @@ export const LegacyReadingSchema = z.object({
 
 export type LegacyReading = z.infer<typeof LegacyReadingSchema>;
 
+// Which tests are included in a report
+export const TestTypeSchema = z.enum(["shutter", "autoExposure", "lightMeter"]);
+
+export type TestType = z.infer<typeof TestTypeSchema>;
+
+// Auto Exposure Schema - before/after are EV errors, where positive is overexposed
+export const AutoExposureReadingSchema = z.object({
+  id: z.string(),
+  ev: z.number(),
+  before: z.number().nullable(),
+  after: z.number().nullable(),
+});
+
+export type AutoExposureReading = z.infer<typeof AutoExposureReadingSchema>;
+
+export const AutoExposureSetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  readings: z.array(AutoExposureReadingSchema),
+});
+
+export type AutoExposureSet = z.infer<typeof AutoExposureSetSchema>;
+
+export const AutoExposureSchema = z.object({
+  tolerance: z.number(),
+  showBefore: z.boolean(),
+  sets: z.array(AutoExposureSetSchema),
+});
+
+export type AutoExposure = z.infer<typeof AutoExposureSchema>;
+
+// Light Meter Schema - an indication is the aperture and speed the meter suggests,
+// stored as marked on the camera (e.g. "5.6" and "1/125")
+export const MeterIndicationSchema = z.object({
+  aperture: z.string(),
+  speed: z.string(),
+});
+
+export type MeterIndication = z.infer<typeof MeterIndicationSchema>;
+
+export const LightMeterReadingSchema = z.object({
+  id: z.string(),
+  ev: z.number(),
+  before: MeterIndicationSchema,
+  after: MeterIndicationSchema,
+});
+
+export type LightMeterReading = z.infer<typeof LightMeterReadingSchema>;
+
+export const LightMeterSchema = z.object({
+  iso: z.number(),
+  tolerance: z.number(),
+  showBefore: z.boolean(),
+  readings: z.array(LightMeterReadingSchema),
+});
+
+export type LightMeter = z.infer<typeof LightMeterSchema>;
+
 // Report Schema - the core report data structure used for both JSON export/import and localStorage
 // Uses LegacyReadingSchema to support importing old format files
 export const ReportSchema = z.object({
@@ -44,6 +102,9 @@ export const ReportSchema = z.object({
   notes: z.string().default(""),
   showBeforeColumn: z.boolean().optional(),
   showMultipleMeasurements: z.boolean().optional(),
+  enabledTests: z.array(TestTypeSchema).optional(),
+  autoExposure: AutoExposureSchema.optional(),
+  lightMeter: LightMeterSchema.optional(),
   exportedAt: z.string().optional(),
 });
 
@@ -58,6 +119,9 @@ export const StoredCameraSchema = z.object({
   notes: z.string(),
   showBeforeColumn: z.boolean(),
   showMultipleMeasurements: z.boolean(),
+  enabledTests: z.array(TestTypeSchema),
+  autoExposure: AutoExposureSchema,
+  lightMeter: LightMeterSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });

@@ -3,6 +3,7 @@ import pdfFonts from "pdfmake/build/vfs_fonts";
 import type { TDocumentDefinitions, Content, TableCell } from "pdfmake/interfaces";
 import { CameraMetadata } from "../types/CameraMetadata";
 import { ShutterReading } from "../types/ShutterReading";
+import type { TestType } from "../types/TestType";
 import { fractionToMs, calculateEvDifference } from "./shutter";
 import { calculateAverage } from "./statistics";
 
@@ -16,13 +17,14 @@ interface PdfReportOptions {
   notes: string;
   showBeforeColumn: boolean;
   showMultipleMeasurements: boolean;
+  enabledTests: TestType[];
   graphImageDataUrl?: string;
 }
 
 export async function downloadReportAsPdf(
   options: PdfReportOptions
 ): Promise<void> {
-  const { metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, graphImageDataUrl } = options;
+  const { metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, enabledTests, graphImageDataUrl } = options;
 
   const docDefinition = createDocumentDefinition(
     metadata,
@@ -31,6 +33,7 @@ export async function downloadReportAsPdf(
     notes,
     showBeforeColumn,
     showMultipleMeasurements,
+    enabledTests,
     graphImageDataUrl
   );
 
@@ -45,6 +48,7 @@ function createDocumentDefinition(
   notes: string,
   showBeforeColumn: boolean,
   showMultipleMeasurements: boolean,
+  enabledTests: TestType[],
   graphImageDataUrl?: string
 ): TDocumentDefinitions {
   const content: Content[] = [
@@ -60,13 +64,15 @@ function createDocumentDefinition(
     createMetadataSection(metadata),
   ];
 
-  // Graph Section (if image provided) - before readings table
-  if (graphImageDataUrl) {
-    content.push(createGraphSection(graphImageDataUrl));
-  }
+  if (enabledTests.includes("shutter")) {
+    // Graph Section (if image provided) - before readings table
+    if (graphImageDataUrl) {
+      content.push(createGraphSection(graphImageDataUrl));
+    }
 
-  // Shutter Speed Readings Section
-  content.push(createReadingsSection(readings, showBeforeColumn, showMultipleMeasurements));
+    // Shutter Speed Readings Section
+    content.push(createReadingsSection(readings, showBeforeColumn, showMultipleMeasurements));
+  }
 
   // Actions Section
   if (actions.length > 0) {

@@ -8,8 +8,13 @@ import {
   updateCurrentCamera,
   deleteCamera,
   importCamera,
+  addCamera,
   StoredData,
 } from "./storage";
+import { DEFAULT_ENABLED_TESTS } from "../types/TestType";
+import { createDefaultAutoExposure } from "../types/AutoExposure";
+import { createDefaultLightMeter } from "../types/LightMeter";
+import { safeParseReport } from "../schemas/reportSchema";
 
 // Mock localStorage
 const mockStorage: Record<string, string> = {};
@@ -100,6 +105,9 @@ describe("storage", () => {
             notes: "Test notes",
             showBeforeColumn: false,
             showMultipleMeasurements: false,
+            enabledTests: DEFAULT_ENABLED_TESTS,
+            autoExposure: createDefaultAutoExposure(),
+            lightMeter: createDefaultLightMeter(),
             createdAt: "2024-01-01T00:00:00.000Z",
             updatedAt: "2024-01-15T00:00:00.000Z",
           },
@@ -259,6 +267,9 @@ describe("storage", () => {
         notes: "",
         showBeforeColumn: false,
         showMultipleMeasurements: false,
+        enabledTests: DEFAULT_ENABLED_TESTS,
+        autoExposure: createDefaultAutoExposure(),
+        lightMeter: createDefaultLightMeter(),
         createdAt: "2024-02-01T00:00:00.000Z",
         updatedAt: "2024-02-01T00:00:00.000Z",
       };
@@ -291,6 +302,9 @@ describe("storage", () => {
         notes: "",
         showBeforeColumn: false,
         showMultipleMeasurements: false,
+        enabledTests: DEFAULT_ENABLED_TESTS,
+        autoExposure: createDefaultAutoExposure(),
+        lightMeter: createDefaultLightMeter(),
         createdAt: "2024-02-01T00:00:00.000Z",
         updatedAt: "2024-02-01T00:00:00.000Z",
       };
@@ -333,6 +347,9 @@ describe("storage", () => {
         notes: "",
         showBeforeColumn: false,
         showMultipleMeasurements: false,
+        enabledTests: DEFAULT_ENABLED_TESTS,
+        autoExposure: createDefaultAutoExposure(),
+        lightMeter: createDefaultLightMeter(),
         createdAt: "2024-02-01T00:00:00.000Z",
         updatedAt: "2024-02-01T00:00:00.000Z",
       };
@@ -459,6 +476,101 @@ describe("storage", () => {
       expect(updated.cameras[updated.currentCameraId].id).toBe(
         updated.currentCameraId
       );
+    });
+  });
+
+  describe("test selection", () => {
+    const metadata = {
+      make: "Nikon",
+      model: "FE",
+      serialNumber: "1",
+      customerName: "Test",
+      serviceDate: "2024-01-01",
+      createdTimestamp: "2024-01-01T10:00:00.000Z",
+    };
+
+    it("enables only manual shutter speeds on a new camera", () => {
+      const camera = getCurrentCamera(addCamera(createDefaultStoredData()));
+      expect(camera.enabledTests).toEqual(["shutter"]);
+    });
+
+    it("starts auto exposure with one set and light meter at EV 9, 12 and 15", () => {
+      const camera = getCurrentCamera(createDefaultStoredData());
+      expect(camera.autoExposure.sets).toHaveLength(1);
+      expect(camera.autoExposure.sets[0].readings.map((r) => r.ev)).toEqual([9, 12, 15]);
+      expect(camera.lightMeter.readings.map((r) => r.ev)).toEqual([9, 12, 15]);
+      expect(camera.autoExposure.tolerance).toBe(0.5);
+      expect(camera.lightMeter.tolerance).toBe(0.5);
+    });
+
+    it("adds the new fields when loading a camera saved without them", () => {
+      mockStorage["cameraTestReport"] = JSON.stringify({
+        version: 1,
+        currentCameraId: "old",
+        cameras: {
+          old: {
+            id: "old",
+            metadata,
+            readings: [],
+            createdAt: "2024-01-01T00:00:00.000Z",
+            updatedAt: "2024-01-01T00:00:00.000Z",
+          },
+        },
+      });
+
+      const camera = getCurrentCamera(loadData());
+
+      expect(camera.metadata.model).toBe("FE");
+      expect(camera.enabledTests).toEqual(["shutter"]);
+      expect(camera.autoExposure.sets).toHaveLength(1);
+      expect(camera.lightMeter.readings).toHaveLength(3);
+    });
+
+    it("keeps an empty test selection when loading", () => {
+      const data = updateCurrentCamera(createDefaultStoredData(), { enabledTests: [] });
+      mockStorage["cameraTestReport"] = JSON.stringify(data);
+      expect(getCurrentCamera(loadData()).enabledTests).toEqual([]);
+    });
+
+    it("keeps readings when a test is disabled", () => {
+      const data = createDefaultStoredData();
+      const updated = updateCurrentCamera(data, { enabledTests: ["lightMeter"] });
+      expect(getCurrentCamera(updated).readings).toEqual(getCurrentCamera(data).readings);
+    });
+
+    it("imports the new fields from a parsed report", () => {
+      const autoExposure = createDefaultAutoExposure();
+      autoExposure.sets[0].readings[0].after = -0.3;
+      const lightMeter = createDefaultLightMeter();
+      lightMeter.readings[0].after = { aperture: "8", speed: "1/8" };
+      const result = safeParseReport({
+        metadata,
+        readings: [],
+        enabledTests: ["autoExposure", "lightMeter"],
+        autoExposure,
+        lightMeter,
+      });
+      if (!result.success) throw result.error;
+
+      const camera = getCurrentCamera(importCamera(createDefaultStoredData(), result.data));
+
+      expect(camera.enabledTests).toEqual(["autoExposure", "lightMeter"]);
+      expect(camera.autoExposure).toEqual(autoExposure);
+      expect(camera.lightMeter).toEqual(lightMeter);
+    });
+
+    it("uses defaults when importing a report without the new fields", () => {
+      const result = safeParseReport({ metadata, readings: [] });
+      if (!result.success) throw result.error;
+
+      const camera = getCurrentCamera(importCamera(createDefaultStoredData(), result.data));
+
+      expect(camera.enabledTests).toEqual(["shutter"]);
+      expect(camera.autoExposure.sets).toHaveLength(1);
+    });
+
+    it("rejects a report with an unknown test", () => {
+      expect(safeParseReport({ metadata, readings: [], enabledTests: ["flash"] }).success).toBe(false);
     });
   });
 });

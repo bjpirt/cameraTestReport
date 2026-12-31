@@ -12,7 +12,14 @@ import {
   StoredData,
   StoredCamera,
 } from "../utils/storage";
-import type { CameraMetadata, ShutterReading, Report } from "../schemas/reportSchema";
+import type {
+  AutoExposure,
+  CameraMetadata,
+  LightMeter,
+  Report,
+  ShutterReading,
+  TestType,
+} from "../schemas/reportSchema";
 import type { LiveDataMode } from "../types/CameraMetadata";
 
 interface UsePersistedCameraResult {
@@ -22,12 +29,16 @@ interface UsePersistedCameraResult {
   notes: string;
   showBeforeColumn: boolean;
   showMultipleMeasurements: boolean;
+  enabledTests: TestType[];
+  autoExposure: AutoExposure;
+  lightMeter: LightMeter;
   setMetadata: (metadata: CameraMetadata) => void;
   setReadings: (readings: ShutterReading[]) => void;
   setActions: (actions: string[]) => void;
   setNotes: (notes: string) => void;
   setShowBeforeColumn: (showBeforeColumn: boolean) => void;
   setShowMultipleMeasurements: (showMultipleMeasurements: boolean) => void;
+  setEnabledTests: (enabledTests: TestType[]) => void;
   isLoaded: boolean;
   // Multi-camera support
   cameras: StoredCamera[];
@@ -76,6 +87,10 @@ export function usePersistedCamera(): UsePersistedCameraResult {
     setData((prev) => updateCurrentCamera(prev, { showMultipleMeasurements }));
   }, []);
 
+  const setEnabledTests = useCallback((enabledTests: TestType[]) => {
+    setData((prev) => updateCurrentCamera(prev, { enabledTests }));
+  }, []);
+
   const onAddCamera = useCallback((liveDataMode?: LiveDataMode) => {
     setData((prev) => addCamera(prev, liveDataMode));
   }, []);
@@ -100,12 +115,16 @@ export function usePersistedCamera(): UsePersistedCameraResult {
     notes: camera.notes,
     showBeforeColumn: camera.showBeforeColumn,
     showMultipleMeasurements: camera.showMultipleMeasurements,
+    enabledTests: camera.enabledTests,
+    autoExposure: camera.autoExposure,
+    lightMeter: camera.lightMeter,
     setMetadata,
     setReadings,
     setActions,
     setNotes,
     setShowBeforeColumn,
     setShowMultipleMeasurements,
+    setEnabledTests,
     isLoaded: true,
     cameras: getAllCameras(data),
     currentCameraId: data.currentCameraId,
