@@ -13,6 +13,9 @@ import {
 import { getEvAxisTicks } from "../utils/evAxis";
 import { svgToDataUrl } from "../utils/svgToDataUrl";
 
+export const BEFORE_COLOR = "#9ca3af";
+export const AFTER_COLOR = "#2563eb";
+
 export type EvRange = [number, number];
 
 export interface EvGraphPoint {

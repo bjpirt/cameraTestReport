@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { AutoExposureReading } from "../types/AutoExposure";
 import { addAutoExposureEv, hasReadingData } from "../utils/autoExposure";
-import { isWithinTolerance, parseEv } from "../utils/ev";
+import { parseEv } from "../utils/ev";
+import { ToleranceMark } from "./ToleranceMark";
 
 type Field = "before" | "after";
 
@@ -133,14 +134,5 @@ export function AutoExposureTable({
         </button>
       </form>
     </>
-  );
-}
-
-function ToleranceMark({ error, tolerance }: { error: number | null; tolerance: number }) {
-  if (error === null) return null;
-  return isWithinTolerance(error, tolerance) ? (
-    <span className="text-green-600" title="Within tolerance">✓</span>
-  ) : (
-    <span className="text-red-600" title="Out of tolerance">✗</span>
   );
 }

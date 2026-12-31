@@ -5,9 +5,11 @@ import { CameraMetadata } from "../types/CameraMetadata";
 import { ShutterReading } from "../types/ShutterReading";
 import type { TestType } from "../types/TestType";
 import type { AutoExposure, AutoExposureSet } from "../types/AutoExposure";
+import type { LightMeter } from "../types/LightMeter";
 import { getSetColor } from "./autoExposure";
 import { formatEv, isWithinTolerance } from "./ev";
 import { fractionToMs, calculateEvDifference, getToleranceForSpeed } from "./shutter";
+import { calculateIndicatedEv, calculateMeterError, type IndicationField } from "./lightMeter";
 import { calculateAverage } from "./statistics";
 
 // Initialize pdfmake with fonts
@@ -37,8 +39,10 @@ interface PdfReportOptions {
   showMultipleMeasurements: boolean;
   enabledTests: TestType[];
   autoExposure: AutoExposure;
+  lightMeter: LightMeter;
   graphImageDataUrl?: string | null;
   autoExposureGraphImageDataUrl?: string | null;
+  lightMeterGraphImageDataUrl?: string | null;
 }
 
 export async function downloadReportAsPdf(
@@ -59,8 +63,10 @@ function createDocumentDefinition({
   showMultipleMeasurements,
   enabledTests,
   autoExposure,
+  lightMeter,
   graphImageDataUrl,
   autoExposureGraphImageDataUrl,
+  lightMeterGraphImageDataUrl,
 }: PdfReportOptions): TDocumentDefinitions {
   const content: Content[] = [
     // Title
@@ -91,6 +97,13 @@ function createDocumentDefinition({
       content.push(createAutoExposureLegend(autoExposure));
     }
     content.push(createAutoExposureSection(autoExposure));
+  }
+
+  if (enabledTests.includes("lightMeter")) {
+    if (lightMeterGraphImageDataUrl) {
+      content.push(createGraphSection("Light Meter Graph", lightMeterGraphImageDataUrl));
+    }
+    content.push(createLightMeterSection(lightMeter));
   }
 
   // Actions Section
@@ -360,19 +373,21 @@ function createAutoExposureSection({ sets, showBefore, tolerance }: AutoExposure
   };
 }
 
+function createErrorCell(error: number | null, tolerance: number): TableCell {
+  return {
+    text: error === null ? "—" : formatEv(error),
+    style: "tableCell",
+    alignment: "center",
+    color: error === null ? "#000000" : getEvColor(error, tolerance),
+  };
+}
+
 function createAutoExposureSetTable(
   set: AutoExposureSet,
   showBefore: boolean,
   tolerance: number
 ): Content {
   const headers = showBefore ? ["EV", "Before (EV)", "After (EV)"] : ["EV", "Error (EV)"];
-
-  const createErrorCell = (error: number | null): TableCell => ({
-    text: error === null ? "—" : formatEv(error),
-    style: "tableCell",
-    alignment: "center",
-    color: error === null ? "#000000" : getEvColor(error, tolerance),
-  });
 
   return {
     unbreakable: true,
@@ -387,9 +402,75 @@ function createAutoExposureSetTable(
             headers.map((text) => ({ text, style: "tableHeader", alignment: "center" as const })),
             ...set.readings.map((reading) => [
               { text: String(reading.ev), style: "tableCell", alignment: "center" as const },
-              ...(showBefore ? [createErrorCell(reading.before)] : []),
-              createErrorCell(reading.after),
+              ...(showBefore ? [createErrorCell(reading.before, tolerance)] : []),
+              createErrorCell(reading.after, tolerance),
             ]),
+          ],
+        },
+        layout: TABLE_LAYOUT,
+      },
+    ],
+  };
+}
+
+function createLightMeterSection({
+  readings,
+  showBefore,
+  iso,
+  tolerance,
+}: LightMeter): Content {
+  const headers = showBefore
+    ? ["EV", "Before", "Error (EV)", "After", "Error (EV)"]
+    : ["EV", "Meter setting", "Reads as", "Error (EV)"];
+  const createCell = (text: string): TableCell => ({
+    text,
+    style: "tableCell",
+    alignment: "center",
+  });
+
+  const rows = readings.map((reading): TableCell[] => {
+    const createSettingCell = (field: IndicationField) => {
+      const { aperture, speed } = reading[field];
+      const isComplete = calculateIndicatedEv(reading[field], iso) !== null;
+      return createCell(isComplete ? `f/${aperture.replace(/^f\/?/i, "")} at ${speed}` : "—");
+    };
+    const createMeterErrorCell = (field: IndicationField) =>
+      createErrorCell(calculateMeterError(reading.ev, reading[field], iso), tolerance);
+
+    if (showBefore) {
+      return [
+        createCell(String(reading.ev)),
+        createSettingCell("before"),
+        createMeterErrorCell("before"),
+        createSettingCell("after"),
+        createMeterErrorCell("after"),
+      ];
+    }
+    const indicatedEv = calculateIndicatedEv(reading.after, iso);
+    return [
+      createCell(String(reading.ev)),
+      createSettingCell("after"),
+      createCell(indicatedEv === null ? "—" : `EV ${indicatedEv.toFixed(1)}`),
+      createMeterErrorCell("after"),
+    ];
+  });
+
+  return {
+    unbreakable: true,
+    stack: [
+      { text: "Light Meter Readings", style: "sectionHeader" },
+      {
+        text: `ISO ${iso}, tolerance: ±${tolerance} EV${showBefore ? ". Graph: grey before, blue after" : ""}`,
+        style: "label",
+        margin: [0, 0, 0, 3],
+      },
+      {
+        table: {
+          headerRows: 1,
+          widths: headers.map(() => "*"),
+          body: [
+            headers.map((text) => ({ text, style: "tableHeader", alignment: "center" as const })),
+            ...rows,
           ],
         },
         layout: TABLE_LAYOUT,

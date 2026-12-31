@@ -1,5 +1,12 @@
 import { forwardRef } from "react";
-import { EvGraph, type EvGraphRef, type EvGraphSeries, type EvRange } from "./EvGraph";
+import {
+  AFTER_COLOR,
+  BEFORE_COLOR,
+  EvGraph,
+  type EvGraphRef,
+  type EvGraphSeries,
+  type EvRange,
+} from "./EvGraph";
 import { ShutterReading } from "../types/ShutterReading";
 import {
   calculateEvDifference,
@@ -14,9 +21,6 @@ interface ShutterGraphProps {
   showBeforeColumn: boolean;
   showMultipleMeasurements: boolean;
 }
-
-const BEFORE_COLOR = "#9ca3af";
-const AFTER_COLOR = "#2563eb";
 
 function calculateAverageEv(expectedMs: number, samples: number[]): number | null {
   const avg = calculateAverage(samples);

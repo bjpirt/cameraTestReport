@@ -3,6 +3,7 @@ import { CameraMetadataForm } from "./components/CameraMetadataForm";
 import { TestSelector } from "./components/TestSelector";
 import { ShutterTestSection } from "./components/ShutterTestSection";
 import { AutoExposureSection } from "./components/AutoExposureSection";
+import { LightMeterSection } from "./components/LightMeterSection";
 import { ActionsPerformed } from "./components/ActionsPerformed";
 import { Notes } from "./components/Notes";
 import { Sidebar } from "./components/Sidebar";
@@ -17,12 +18,15 @@ const FIRST_READING_IDS = [
   "reading-actual-0",
   "ae-before-0",
   "ae-after-0",
+  "meter-before-aperture-0",
+  "meter-after-aperture-0",
 ];
 
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const graphRef = useRef<EvGraphRef>(null);
   const autoExposureGraphRef = useRef<EvGraphRef>(null);
+  const lightMeterGraphRef = useRef<EvGraphRef>(null);
 
   const handleNavigateToReadings = useCallback(() => {
     const firstInput = FIRST_READING_IDS.map((id) => document.getElementById(id)).find(
@@ -49,6 +53,7 @@ export function App() {
     setShowMultipleMeasurements,
     setEnabledTests,
     setAutoExposure,
+    setLightMeter,
     cameras,
     currentCameraId,
     onAddCamera,
@@ -82,9 +87,12 @@ export function App() {
   ]);
 
   const handleDownloadPdf = useCallback(async () => {
-    const [graphImageDataUrl, autoExposureGraphImageDataUrl] = await Promise.all(
-      [graphRef, autoExposureGraphRef].map(async (ref) => ref.current?.captureAsDataUrl())
-    );
+    const [graphImageDataUrl, autoExposureGraphImageDataUrl, lightMeterGraphImageDataUrl] =
+      await Promise.all(
+        [graphRef, autoExposureGraphRef, lightMeterGraphRef].map(async (ref) =>
+          ref.current?.captureAsDataUrl()
+        )
+      );
 
     await downloadReportAsPdf({
       metadata,
@@ -95,8 +103,10 @@ export function App() {
       showMultipleMeasurements,
       enabledTests,
       autoExposure,
+      lightMeter,
       graphImageDataUrl,
       autoExposureGraphImageDataUrl,
+      lightMeterGraphImageDataUrl,
     });
   }, [
     metadata,
@@ -107,6 +117,7 @@ export function App() {
     showMultipleMeasurements,
     enabledTests,
     autoExposure,
+    lightMeter,
   ]);
 
   return (
@@ -217,6 +228,13 @@ export function App() {
               ref={autoExposureGraphRef}
               autoExposure={autoExposure}
               onChange={setAutoExposure}
+            />
+          )}
+          {enabledTests.includes("lightMeter") && (
+            <LightMeterSection
+              ref={lightMeterGraphRef}
+              lightMeter={lightMeter}
+              onChange={setLightMeter}
             />
           )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
