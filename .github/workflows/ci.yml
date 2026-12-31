@@ -18,6 +18,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      pages_artifact: ${{ steps.pages_artifact.outputs.name }}
 
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +35,21 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # Upload here rather than in the deploy job, so that the artifact is listed
+      # by the time it is needed and re-running a failed deploy doesn't add another.
+      # The attempt number keeps the name unique if the whole workflow is re-run.
+      - name: Name Pages artifact
+        id: pages_artifact
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ steps.pages_artifact.outputs.name }}
+          path: 'public'
 
       - name: Run typecheck
         run: npm run typecheck
@@ -55,28 +72,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
       - name: Setup Pages
         uses: actions/configure-pages@v4
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: 'public'
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.test.outputs.pages_artifact }}
