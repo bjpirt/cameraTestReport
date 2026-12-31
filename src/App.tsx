@@ -2,6 +2,7 @@ import { useState, useCallback, useRef } from "react";
 import { CameraMetadataForm } from "./components/CameraMetadataForm";
 import { TestSelector } from "./components/TestSelector";
 import { ShutterTestSection } from "./components/ShutterTestSection";
+import { AutoExposureSection } from "./components/AutoExposureSection";
 import { ActionsPerformed } from "./components/ActionsPerformed";
 import { Notes } from "./components/Notes";
 import { Sidebar } from "./components/Sidebar";
@@ -10,14 +11,23 @@ import { downloadReportAsJson } from "./utils/downloadJson";
 import { downloadReportAsPdf } from "./utils/downloadPdf";
 import type { EvGraphRef } from "./components/EvGraph";
 
+// The first reading in each section, in page order
+const FIRST_READING_IDS = [
+  "reading-before-0",
+  "reading-actual-0",
+  "ae-before-0",
+  "ae-after-0",
+];
+
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const graphRef = useRef<EvGraphRef>(null);
+  const autoExposureGraphRef = useRef<EvGraphRef>(null);
 
   const handleNavigateToReadings = useCallback(() => {
-    const firstInput =
-      document.getElementById("reading-before-0") ??
-      document.getElementById("reading-actual-0");
+    const firstInput = FIRST_READING_IDS.map((id) => document.getElementById(id)).find(
+      (element) => element !== null
+    );
     firstInput?.focus();
   }, []);
 
@@ -38,6 +48,7 @@ export function App() {
     setShowBeforeColumn,
     setShowMultipleMeasurements,
     setEnabledTests,
+    setAutoExposure,
     cameras,
     currentCameraId,
     onAddCamera,
@@ -71,14 +82,9 @@ export function App() {
   ]);
 
   const handleDownloadPdf = useCallback(async () => {
-    let graphImageDataUrl: string | undefined;
-
-    if (graphRef.current) {
-      const dataUrl = await graphRef.current.captureAsDataUrl();
-      if (dataUrl) {
-        graphImageDataUrl = dataUrl;
-      }
-    }
+    const [graphImageDataUrl, autoExposureGraphImageDataUrl] = await Promise.all(
+      [graphRef, autoExposureGraphRef].map(async (ref) => ref.current?.captureAsDataUrl())
+    );
 
     await downloadReportAsPdf({
       metadata,
@@ -88,9 +94,20 @@ export function App() {
       showBeforeColumn,
       showMultipleMeasurements,
       enabledTests,
+      autoExposure,
       graphImageDataUrl,
+      autoExposureGraphImageDataUrl,
     });
-  }, [metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, enabledTests]);
+  }, [
+    metadata,
+    readings,
+    actions,
+    notes,
+    showBeforeColumn,
+    showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+  ]);
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -193,6 +210,13 @@ export function App() {
               showMultipleMeasurements={showMultipleMeasurements}
               onShowMultipleMeasurementsChange={setShowMultipleMeasurements}
               liveDataMode={metadata.liveDataMode}
+            />
+          )}
+          {enabledTests.includes("autoExposure") && (
+            <AutoExposureSection
+              ref={autoExposureGraphRef}
+              autoExposure={autoExposure}
+              onChange={setAutoExposure}
             />
           )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

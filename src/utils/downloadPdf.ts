@@ -4,11 +4,29 @@ import type { TDocumentDefinitions, Content, TableCell } from "pdfmake/interface
 import { CameraMetadata } from "../types/CameraMetadata";
 import { ShutterReading } from "../types/ShutterReading";
 import type { TestType } from "../types/TestType";
-import { fractionToMs, calculateEvDifference } from "./shutter";
+import type { AutoExposure, AutoExposureSet } from "../types/AutoExposure";
+import { getSetColor } from "./autoExposure";
+import { formatEv, isWithinTolerance } from "./ev";
+import { fractionToMs, calculateEvDifference, getToleranceForSpeed } from "./shutter";
 import { calculateAverage } from "./statistics";
 
 // Initialize pdfmake with fonts
 pdfMake.vfs = pdfFonts.vfs;
+
+const TABLE_LAYOUT = {
+  hLineWidth: () => 0.5,
+  vLineWidth: () => 0.5,
+  hLineColor: () => "#e5e7eb",
+  vLineColor: () => "#e5e7eb",
+  paddingLeft: () => 4,
+  paddingRight: () => 4,
+  paddingTop: () => 2,
+  paddingBottom: () => 2,
+};
+
+function getEvColor(ev: number, tolerance: number): string {
+  return isWithinTolerance(ev, tolerance) ? "#16a34a" : "#dc2626";
+}
 
 interface PdfReportOptions {
   metadata: CameraMetadata;
@@ -18,39 +36,32 @@ interface PdfReportOptions {
   showBeforeColumn: boolean;
   showMultipleMeasurements: boolean;
   enabledTests: TestType[];
-  graphImageDataUrl?: string;
+  autoExposure: AutoExposure;
+  graphImageDataUrl?: string | null;
+  autoExposureGraphImageDataUrl?: string | null;
 }
 
 export async function downloadReportAsPdf(
   options: PdfReportOptions
 ): Promise<void> {
-  const { metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, enabledTests, graphImageDataUrl } = options;
+  const docDefinition = createDocumentDefinition(options);
 
-  const docDefinition = createDocumentDefinition(
-    metadata,
-    readings,
-    actions,
-    notes,
-    showBeforeColumn,
-    showMultipleMeasurements,
-    enabledTests,
-    graphImageDataUrl
-  );
-
-  const filename = generateFilename(metadata);
+  const filename = generateFilename(options.metadata);
   pdfMake.createPdf(docDefinition).download(filename);
 }
 
-function createDocumentDefinition(
-  metadata: CameraMetadata,
-  readings: ShutterReading[],
-  actions: string[],
-  notes: string,
-  showBeforeColumn: boolean,
-  showMultipleMeasurements: boolean,
-  enabledTests: TestType[],
-  graphImageDataUrl?: string
-): TDocumentDefinitions {
+function createDocumentDefinition({
+  metadata,
+  readings,
+  actions,
+  notes,
+  showBeforeColumn,
+  showMultipleMeasurements,
+  enabledTests,
+  autoExposure,
+  graphImageDataUrl,
+  autoExposureGraphImageDataUrl,
+}: PdfReportOptions): TDocumentDefinitions {
   const content: Content[] = [
     // Title
     {
@@ -67,11 +78,19 @@ function createDocumentDefinition(
   if (enabledTests.includes("shutter")) {
     // Graph Section (if image provided) - before readings table
     if (graphImageDataUrl) {
-      content.push(createGraphSection(graphImageDataUrl));
+      content.push(createGraphSection("Shutter Speed Graph", graphImageDataUrl));
     }
 
     // Shutter Speed Readings Section
     content.push(createReadingsSection(readings, showBeforeColumn, showMultipleMeasurements));
+  }
+
+  if (enabledTests.includes("autoExposure")) {
+    if (autoExposureGraphImageDataUrl) {
+      content.push(createGraphSection("Auto Exposure Graph", autoExposureGraphImageDataUrl));
+      content.push(createAutoExposureLegend(autoExposure));
+    }
+    content.push(createAutoExposureSection(autoExposure));
   }
 
   // Actions Section
@@ -248,17 +267,8 @@ function createReadingsSection(
 
     if (measurementAvg !== null) {
       const ev = calculateEvDifference(expectedMs, measurementAvg);
-      const sign = ev > 0 ? "+" : "";
-      evDiff = `${sign}${ev.toFixed(2)}`;
-
-      const absEv = Math.abs(ev);
-      if (absEv > 0.5) {
-        evColor = "#dc2626"; // red
-      } else if (absEv > 0.25) {
-        evColor = "#f59e0b"; // amber
-      } else {
-        evColor = "#16a34a"; // green
-      }
+      evDiff = formatEv(ev);
+      evColor = getEvColor(ev, getToleranceForSpeed(reading.expectedTime));
     }
 
     if (showMultipleMeasurements) {
@@ -304,31 +314,85 @@ function createReadingsSection(
           widths,
           body: [headerRow, ...dataRows],
         },
-        layout: {
-          hLineWidth: () => 0.5,
-          vLineWidth: () => 0.5,
-          hLineColor: () => "#e5e7eb",
-          vLineColor: () => "#e5e7eb",
-          paddingLeft: () => 4,
-          paddingRight: () => 4,
-          paddingTop: () => 2,
-          paddingBottom: () => 2,
-        },
+        layout: TABLE_LAYOUT,
       },
       { text: "", pageBreak: "after" },
     ],
   };
 }
 
-function createGraphSection(graphImageDataUrl: string): Content {
+function createGraphSection(title: string, graphImageDataUrl: string): Content {
   return {
     stack: [
-      { text: "Shutter Speed Graph", style: "sectionHeader" },
+      { text: title, style: "sectionHeader" },
       {
         image: graphImageDataUrl,
         width: 500,
         alignment: "center",
         margin: [0, 0, 0, 10],
+      },
+    ],
+  };
+}
+
+// The legend on the page isn't part of the captured graph image
+function createAutoExposureLegend({ sets, showBefore }: AutoExposure): Content {
+  return {
+    text: [
+      ...sets.map((set, index) => ({
+        text: `—  ${set.name || "Untitled set"}      `,
+        color: getSetColor(index),
+      })),
+      ...(showBefore ? [{ text: "Dashed: before    Solid: after", color: "#6b7280" }] : []),
+    ],
+    fontSize: 9,
+    alignment: "center",
+  };
+}
+
+function createAutoExposureSection({ sets, showBefore, tolerance }: AutoExposure): Content {
+  return {
+    stack: [
+      { text: "Auto Exposure Readings", style: "sectionHeader" },
+      { text: `Tolerance: ±${tolerance} EV`, style: "label" },
+      ...sets.map((set) => createAutoExposureSetTable(set, showBefore, tolerance)),
+    ],
+  };
+}
+
+function createAutoExposureSetTable(
+  set: AutoExposureSet,
+  showBefore: boolean,
+  tolerance: number
+): Content {
+  const headers = showBefore ? ["EV", "Before (EV)", "After (EV)"] : ["EV", "Error (EV)"];
+
+  const createErrorCell = (error: number | null): TableCell => ({
+    text: error === null ? "—" : formatEv(error),
+    style: "tableCell",
+    alignment: "center",
+    color: error === null ? "#000000" : getEvColor(error, tolerance),
+  });
+
+  return {
+    unbreakable: true,
+    margin: [0, 8, 0, 0],
+    stack: [
+      { text: set.name || "Untitled set", fontSize: 10, bold: true, margin: [0, 0, 0, 3] },
+      {
+        table: {
+          headerRows: 1,
+          widths: headers.map(() => "*"),
+          body: [
+            headers.map((text) => ({ text, style: "tableHeader", alignment: "center" as const })),
+            ...set.readings.map((reading) => [
+              { text: String(reading.ev), style: "tableCell", alignment: "center" as const },
+              ...(showBefore ? [createErrorCell(reading.before)] : []),
+              createErrorCell(reading.after),
+            ]),
+          ],
+        },
+        layout: TABLE_LAYOUT,
       },
     ],
   };

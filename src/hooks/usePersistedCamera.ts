@@ -39,6 +39,7 @@ interface UsePersistedCameraResult {
   setShowBeforeColumn: (showBeforeColumn: boolean) => void;
   setShowMultipleMeasurements: (showMultipleMeasurements: boolean) => void;
   setEnabledTests: (enabledTests: TestType[]) => void;
+  setAutoExposure: (autoExposure: AutoExposure) => void;
   isLoaded: boolean;
   // Multi-camera support
   cameras: StoredCamera[];
@@ -91,6 +92,10 @@ export function usePersistedCamera(): UsePersistedCameraResult {
     setData((prev) => updateCurrentCamera(prev, { enabledTests }));
   }, []);
 
+  const setAutoExposure = useCallback((autoExposure: AutoExposure) => {
+    setData((prev) => updateCurrentCamera(prev, { autoExposure }));
+  }, []);
+
   const onAddCamera = useCallback((liveDataMode?: LiveDataMode) => {
     setData((prev) => addCamera(prev, liveDataMode));
   }, []);
@@ -125,6 +130,7 @@ export function usePersistedCamera(): UsePersistedCameraResult {
     setShowBeforeColumn,
     setShowMultipleMeasurements,
     setEnabledTests,
+    setAutoExposure,
     isLoaded: true,
     cameras: getAllCameras(data),
     currentCameraId: data.currentCameraId,

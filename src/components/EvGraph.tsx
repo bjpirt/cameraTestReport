@@ -24,6 +24,7 @@ export interface EvGraphPoint {
 export interface EvGraphSeries {
   name: string;
   color: string;
+  dashed?: boolean;
   values: (number | null)[];
   ranges?: (EvRange | null)[];
 }
@@ -34,6 +35,9 @@ interface EvGraphProps {
   points: EvGraphPoint[];
   series: EvGraphSeries[];
   formatPointLabel: (label: string) => string;
+  showLegend?: boolean;
+  // Draw lines across points that have no value
+  connectNulls?: boolean;
 }
 
 export interface EvGraphRef {
@@ -51,7 +55,15 @@ const formatEv = (value: number, text = String(value)) =>
   `${value > 0 ? "+" : ""}${text}`;
 
 export const EvGraph = forwardRef<EvGraphRef, EvGraphProps>(function EvGraph(
-  { title, containerId, points, series, formatPointLabel },
+  {
+    title,
+    containerId,
+    points,
+    series,
+    formatPointLabel,
+    showLegend = false,
+    connectNulls = false,
+  },
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -123,10 +135,10 @@ export const EvGraph = forwardRef<EvGraphRef, EvGraphProps>(function EvGraph(
               isAnimationActive={false}
             />
             {series.map(
-              ({ name, color, ranges }, index) =>
+              ({ color, ranges }, index) =>
                 ranges && (
                   <Area
-                    key={`range-${name}`}
+                    key={`range-${index}`}
                     type="monotone"
                     dataKey={(row: ChartRow) => row.ranges[index]}
                     stroke="none"
@@ -137,23 +149,37 @@ export const EvGraph = forwardRef<EvGraphRef, EvGraphProps>(function EvGraph(
                   />
                 )
             )}
-            {series.map(({ name, color }, index) => (
+            {series.map(({ name, color, dashed }, index) => (
               <Line
-                key={`line-${name}`}
+                key={`line-${index}`}
                 name={name}
                 type="monotone"
                 dataKey={(row: ChartRow) => row.values[index]}
                 stroke={color}
                 strokeWidth={2}
+                strokeDasharray={dashed ? "6 4" : undefined}
                 dot={{ fill: color, strokeWidth: 0, r: 4 }}
                 activeDot={{ r: 6, fill: color }}
-                connectNulls={false}
+                connectNulls={connectNulls}
                 isAnimationActive={false}
               />
             ))}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {showLegend && (
+        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-2 text-xs text-gray-600">
+          {series.map(({ name, color, dashed }, index) => (
+            <li key={index} className="flex items-center gap-1.5">
+              <span
+                className={`w-5 border-t-2 ${dashed ? "border-dashed" : ""}`}
+                style={{ borderColor: color }}
+              />
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 });
