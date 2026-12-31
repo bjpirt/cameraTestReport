@@ -93,12 +93,26 @@ export const LightMeterSchema = z.object({
 
 export type LightMeter = z.infer<typeof LightMeterSchema>;
 
+// Exporting a PDF used to replace each action with an object that still held its
+// text, so accept those too and turn them back into plain text
+const ActionSchema = z.union([
+  z.string(),
+  z.object({ text: z.string() }).transform(({ text }) => text),
+]);
+
+export function repairActions(actions: unknown[]): string[] {
+  return actions.flatMap((action) => {
+    const result = ActionSchema.safeParse(action);
+    return result.success ? [result.data] : [];
+  });
+}
+
 // Report Schema - the core report data structure used for both JSON export/import and localStorage
 // Uses LegacyReadingSchema to support importing old format files
 export const ReportSchema = z.object({
   metadata: CameraMetadataSchema,
   readings: z.array(LegacyReadingSchema),
-  actions: z.array(z.string()).default([]),
+  actions: z.array(ActionSchema).default([]),
   notes: z.string().default(""),
   showBeforeColumn: z.boolean().optional(),
   showMultipleMeasurements: z.boolean().optional(),

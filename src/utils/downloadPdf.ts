@@ -329,13 +329,13 @@ function createReadingsSection(
         },
         layout: TABLE_LAYOUT,
       },
-      { text: "", pageBreak: "after" },
     ],
   };
 }
 
 function createGraphSection(title: string, graphImageDataUrl: string): Content {
   return {
+    unbreakable: true,
     stack: [
       { text: title, style: "sectionHeader" },
       {
@@ -364,12 +364,16 @@ function createAutoExposureLegend({ sets, showBefore }: AutoExposure): Content {
 }
 
 function createAutoExposureSection({ sets, showBefore, tolerance }: AutoExposure): Content {
+  const heading: Content[] = [
+    { text: "Auto Exposure Readings", style: "sectionHeader" },
+    { text: `Tolerance: ±${tolerance} EV`, style: "label", margin: [0, 0, 0, 8] },
+  ];
+
+  // Keep the heading on the same page as the first table
   return {
-    stack: [
-      { text: "Auto Exposure Readings", style: "sectionHeader" },
-      { text: `Tolerance: ±${tolerance} EV`, style: "label" },
-      ...sets.map((set) => createAutoExposureSetTable(set, showBefore, tolerance)),
-    ],
+    stack: sets.map((set, index) =>
+      createAutoExposureSetTable(set, showBefore, tolerance, index === 0 ? heading : [])
+    ),
   };
 }
 
@@ -385,14 +389,16 @@ function createErrorCell(error: number | null, tolerance: number): TableCell {
 function createAutoExposureSetTable(
   set: AutoExposureSet,
   showBefore: boolean,
-  tolerance: number
+  tolerance: number,
+  heading: Content[]
 ): Content {
   const headers = showBefore ? ["EV", "Before (EV)", "After (EV)"] : ["EV", "Error (EV)"];
 
   return {
     unbreakable: true,
-    margin: [0, 8, 0, 0],
+    margin: [0, 0, 0, 8],
     stack: [
+      ...heading,
       { text: set.name || "Untitled set", fontSize: 10, bold: true, margin: [0, 0, 0, 3] },
       {
         table: {

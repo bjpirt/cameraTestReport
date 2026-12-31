@@ -573,4 +573,34 @@ describe("storage", () => {
       expect(safeParseReport({ metadata, readings: [], enabledTests: ["flash"] }).success).toBe(false);
     });
   });
+
+  // Exporting a PDF used to replace each action with pdfmake's own object
+  describe("damaged actions", () => {
+    const damagedActions = [
+      { text: "Cleaned shutter", _margin: null, _inlines: [], positions: [] },
+      "Replaced seals",
+    ];
+
+    it("restores the text of damaged actions when loading", () => {
+      const data = createDefaultStoredData();
+      const camera = getCurrentCamera(data);
+      mockStorage["cameraTestReport"] = JSON.stringify({
+        ...data,
+        cameras: { [camera.id]: { ...camera, notes: "Keep me", actions: damagedActions } },
+      });
+
+      const loaded = getCurrentCamera(loadData());
+
+      expect(loaded.actions).toEqual(["Cleaned shutter", "Replaced seals"]);
+      expect(loaded.notes).toBe("Keep me");
+    });
+
+    it("restores the text of damaged actions when importing", () => {
+      const { metadata } = getCurrentCamera(createDefaultStoredData());
+
+      const result = safeParseReport({ metadata, readings: [], actions: damagedActions });
+
+      expect(result.data?.actions).toEqual(["Cleaned shutter", "Replaced seals"]);
+    });
+  });
 });

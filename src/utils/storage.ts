@@ -10,6 +10,7 @@ import {
   type LegacyReading,
   type Report,
   migrateReading,
+  repairActions,
 } from "../schemas/reportSchema";
 
 const STORAGE_KEY = "cameraTestReport";
@@ -74,6 +75,7 @@ function migrateData(data: StoredData): StoredData {
     if (!camera.actions) {
       camera.actions = [];
     }
+    camera.actions = repairActions(camera.actions);
     if (camera.notes === undefined) {
       camera.notes = "";
     }

@@ -105,4 +105,18 @@ describe("Persistence", () => {
     cy.contains("After (ms)").should("exist");
     cy.contains("Actual (ms)").should("not.exist");
   });
+
+  it("repairs actions damaged by an old PDF export", () => {
+    cy.get('input[placeholder="Enter action..."]').type("Cleaned shutter{enter}");
+    cy.contains("Cleaned shutter").should("exist");
+    cy.window().then((win) => {
+      const data = JSON.parse(win.localStorage.getItem("cameraTestReport")!);
+      data.cameras[data.currentCameraId].actions = [{ text: "Cleaned shutter", _inlines: [] }];
+      win.localStorage.setItem("cameraTestReport", JSON.stringify(data));
+    });
+
+    cy.reload();
+
+    cy.contains("Cleaned shutter").should("be.visible");
+  });
 });
