@@ -104,4 +104,17 @@ describe("Field Navigation", () => {
       cy.get("#reading-before-2").should("be.focused");
     });
   });
+
+  it("pressing Enter on Service Date moves to the first reading", () => {
+    cy.get('[data-field-id="field-date"]').click();
+    cy.get("#field-date").trigger("keydown", { key: "Enter" });
+    cy.get("#reading-actual-0").should("be.focused");
+  });
+
+  it("pressing Enter on Service Date moves to the first before reading", () => {
+    cy.contains("Before and After").click();
+    cy.get('[data-field-id="field-date"]').click();
+    cy.get("#field-date").trigger("keydown", { key: "Enter" });
+    cy.get("#reading-before-0").should("be.focused");
+  });
 });

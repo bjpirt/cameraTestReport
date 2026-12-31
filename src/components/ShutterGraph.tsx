@@ -1,17 +1,12 @@
-import React, { forwardRef } from "react";
-import {
-  ComposedChart,
-  Line,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from "recharts";
+import { forwardRef } from "react";
+import { EvGraph, type EvGraphRef, type EvGraphSeries, type EvRange } from "./EvGraph";
 import { ShutterReading } from "../types/ShutterReading";
-import { fractionToMs, calculateEvDifference } from "../utils/shutter";
+import {
+  calculateEvDifference,
+  fractionToMs,
+  getToleranceForSpeed,
+  sortSlowToFast,
+} from "../utils/shutter";
 import { calculateAverage, calculateStdDev } from "../utils/statistics";
 
 interface ShutterGraphProps {
@@ -20,240 +15,62 @@ interface ShutterGraphProps {
   showMultipleMeasurements: boolean;
 }
 
-export interface ShutterGraphRef {
-  captureAsDataUrl: () => Promise<string | null>;
+const BEFORE_COLOR = "#9ca3af";
+const AFTER_COLOR = "#2563eb";
+
+function calculateAverageEv(expectedMs: number, samples: number[]): number | null {
+  const avg = calculateAverage(samples);
+  return avg === null ? null : calculateEvDifference(expectedMs, avg);
 }
 
-interface ChartDataPoint {
-  expectedTime: string;
-  beforeEvDiff: number | null;
-  afterEvDiff: number | null;
-  toleranceRange: [number, number];
-  // Variance band for multiple measurements
-  afterEvVarianceRange: [number, number] | null;
-  beforeEvVarianceRange: [number, number] | null;
-}
-
-function getToleranceForSpeed(expectedTime: string): number {
-  // 1/125 = 8ms, speeds faster than this get ±0.333 EV tolerance
-  // Slower speeds (1/125 and below) get ±0.25 EV tolerance
-  const ms = fractionToMs(expectedTime);
-  return ms >= 8 ? 0.25 : 0.333;
-}
-
-// Calculate variance range in EV for visualization
-function calculateEvVarianceRange(
-  expectedMs: number,
-  samples: number[]
-): [number, number] | null {
+// The ±1σ range of the samples, converted to EV
+function calculateEvVarianceRange(expectedMs: number, samples: number[]): EvRange | null {
   const avg = calculateAverage(samples);
   const stdDev = calculateStdDev(samples);
   if (avg === null || stdDev === null) return null;
 
-  // Calculate ±1σ range in EV
-  // Use avg ± stdDev in ms, then convert to EV
-  const lowMs = Math.max(0.001, avg - stdDev);
-  const highMs = avg + stdDev;
-  const lowEv = calculateEvDifference(expectedMs, lowMs);
-  const highEv = calculateEvDifference(expectedMs, highMs);
-
-  return [Math.min(lowEv, highEv), Math.max(lowEv, highEv)];
+  return [
+    calculateEvDifference(expectedMs, Math.max(0.001, avg - stdDev)),
+    calculateEvDifference(expectedMs, avg + stdDev),
+  ];
 }
 
-function prepareChartData(readings: ShutterReading[]): ChartDataPoint[] {
-  return readings.map((reading) => {
-    const expectedMs = fractionToMs(reading.expectedTime);
-    const tolerance = getToleranceForSpeed(reading.expectedTime);
-
-    // Use average for EV calculations
-    const beforeAvg = calculateAverage(reading.beforeSamples);
-    const afterAvg = calculateAverage(reading.measurementSamples);
-
-    const beforeEvDiff =
-      beforeAvg !== null ? calculateEvDifference(expectedMs, beforeAvg) : null;
-    const afterEvDiff =
-      afterAvg !== null ? calculateEvDifference(expectedMs, afterAvg) : null;
-
-    // Calculate variance ranges for multiple measurements
-    const afterEvVarianceRange = calculateEvVarianceRange(
-      expectedMs,
-      reading.measurementSamples
-    );
-    const beforeEvVarianceRange = calculateEvVarianceRange(
-      expectedMs,
-      reading.beforeSamples
-    );
-
-    return {
-      expectedTime: reading.expectedTime,
-      beforeEvDiff,
-      afterEvDiff,
-      toleranceRange: [-tolerance, tolerance] as [number, number],
-      afterEvVarianceRange,
-      beforeEvVarianceRange,
-    };
-  });
-}
-
-export const ShutterGraph = forwardRef<ShutterGraphRef, ShutterGraphProps>(
+export const ShutterGraph = forwardRef<EvGraphRef, ShutterGraphProps>(
   function ShutterGraph({ readings, showBeforeColumn, showMultipleMeasurements }, ref) {
-    // Reverse so slower speeds (1s) are on the left, faster (1/1000) on the right
-    const chartData = prepareChartData(readings).reverse();
+    const sorted = sortSlowToFast(readings);
 
-    // Expose capture method via ref
-    React.useImperativeHandle(ref, () => ({
-      captureAsDataUrl: async () => {
-        const container = document.getElementById("shutter-graph-container");
-        if (!container) return null;
+    const createSeries = (
+      name: string,
+      color: string,
+      field: "beforeSamples" | "measurementSamples"
+    ): EvGraphSeries => ({
+      name,
+      color,
+      values: sorted.map((r) => calculateAverageEv(fractionToMs(r.expectedTime), r[field])),
+      ranges: showMultipleMeasurements
+        ? sorted.map((r) => calculateEvVarianceRange(fractionToMs(r.expectedTime), r[field]))
+        : undefined,
+    });
 
-        const svg = container.querySelector("svg");
-        if (!svg) return null;
-
-        return svgToDataUrl(svg as SVGElement);
-      },
-    }));
+    const series = showBeforeColumn
+      ? [
+          createSeries("Before", BEFORE_COLOR, "beforeSamples"),
+          createSeries("After", AFTER_COLOR, "measurementSamples"),
+        ]
+      : [createSeries("Actual", AFTER_COLOR, "measurementSamples")];
 
     return (
-      <div className="bg-white rounded-lg shadow p-4 h-full flex flex-col">
-        <h2 className="text-lg font-semibold text-gray-800 mb-3">
-          Shutter Speed Graph
-        </h2>
-        <div id="shutter-graph-container" className="flex-1 min-h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              data={chartData}
-              margin={{ top: 10, right: 20, left: 10, bottom: 10 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis
-                dataKey="expectedTime"
-                tick={{ fontSize: 11 }}
-                tickLine={{ stroke: "#9ca3af" }}
-                axisLine={{ stroke: "#9ca3af" }}
-              />
-              <YAxis
-                domain={[-0.5, 0.5]}
-                ticks={[-0.5, -0.25, 0, 0.25, 0.5]}
-                tick={{ fontSize: 11 }}
-                tickLine={{ stroke: "#9ca3af" }}
-                axisLine={{ stroke: "#9ca3af" }}
-                tickFormatter={(value) => `${value > 0 ? "+" : ""}${value}`}
-                label={{
-                  value: "EV",
-                  angle: -90,
-                  position: "insideLeft",
-                  style: { textAnchor: "middle", fontSize: 12 },
-                }}
-              />
-              <Tooltip
-                formatter={(value, name) => {
-                  if (typeof value === "number") {
-                    const label = showBeforeColumn
-                      ? name === "beforeEvDiff" ? "Before" : "After"
-                      : "Actual";
-                    return [`${value > 0 ? "+" : ""}${value.toFixed(2)} EV`, label];
-                  }
-                  return "—";
-                }}
-                labelFormatter={(label) => `Expected: ${label}`}
-              />
-              <ReferenceLine y={0} stroke="#6b7280" strokeWidth={1} />
-              {/* Tolerance band */}
-              <Area
-                type="step"
-                dataKey="toleranceRange"
-                stroke="none"
-                fill="#22c55e"
-                fillOpacity={0.2}
-                isAnimationActive={false}
-              />
-              {/* Variance band for After/Actual measurements - only when multiple measurements enabled */}
-              {showMultipleMeasurements && (
-                <Area
-                  type="monotone"
-                  dataKey="afterEvVarianceRange"
-                  stroke="none"
-                  fill="#2563eb"
-                  fillOpacity={0.2}
-                  isAnimationActive={false}
-                />
-              )}
-              {/* Variance band for Before measurements - only when both showBeforeColumn and showMultipleMeasurements are true */}
-              {showBeforeColumn && showMultipleMeasurements && (
-                <Area
-                  type="monotone"
-                  dataKey="beforeEvVarianceRange"
-                  stroke="none"
-                  fill="#9ca3af"
-                  fillOpacity={0.2}
-                  isAnimationActive={false}
-                />
-              )}
-              {/* Before EV difference line (grey) - only shown when showBeforeColumn is true */}
-              {showBeforeColumn && (
-                <Line
-                  type="monotone"
-                  dataKey="beforeEvDiff"
-                  stroke="#9ca3af"
-                  strokeWidth={2}
-                  dot={{ fill: "#9ca3af", strokeWidth: 0, r: 4 }}
-                  activeDot={{ r: 6, fill: "#6b7280" }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                />
-              )}
-              {/* After/Actual EV difference line (blue) */}
-              <Line
-                type="monotone"
-                dataKey="afterEvDiff"
-                stroke="#2563eb"
-                strokeWidth={2}
-                dot={{ fill: "#2563eb", strokeWidth: 0, r: 4 }}
-                activeDot={{ r: 6, fill: "#1d4ed8" }}
-                connectNulls={false}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      <EvGraph
+        ref={ref}
+        title="Shutter Speed Graph"
+        containerId="shutter-graph-container"
+        points={sorted.map((r) => ({
+          label: r.expectedTime,
+          tolerance: getToleranceForSpeed(r.expectedTime),
+        }))}
+        series={series}
+        formatPointLabel={(label) => `Expected: ${label}`}
+      />
     );
   }
 );
-
-async function svgToDataUrl(svgElement: SVGElement): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      reject(new Error("Could not get canvas context"));
-      return;
-    }
-
-    const svgRect = svgElement.getBoundingClientRect();
-    const scale = 2;
-    canvas.width = svgRect.width * scale;
-    canvas.height = svgRect.height * scale;
-
-    const svgData = new XMLSerializer().serializeToString(svgElement);
-    const svgBlob = new Blob([svgData], {
-      type: "image/svg+xml;charset=utf-8",
-    });
-    const url = URL.createObjectURL(svgBlob);
-
-    const img = new Image();
-    img.onload = () => {
-      ctx.scale(scale, scale);
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, svgRect.width, svgRect.height);
-      ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/png"));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Failed to load SVG image"));
-    };
-    img.src = url;
-  });
-}

@@ -1,7 +1,8 @@
 import React, { forwardRef, useState } from "react";
 import { ShutterReading } from "../types/ShutterReading";
 import { ShutterReadingsTable } from "./ShutterReadingsTable";
-import { ShutterGraph, ShutterGraphRef } from "./ShutterGraph";
+import { ShutterGraph } from "./ShutterGraph";
+import type { EvGraphRef } from "./EvGraph";
 import { LiveDataInput } from "./LiveDataInput";
 import type { LiveDataMode } from "../types/CameraMetadata";
 
@@ -16,7 +17,7 @@ interface ShutterTestSectionProps {
 }
 
 export const ShutterTestSection = forwardRef<
-  ShutterGraphRef,
+  EvGraphRef,
   ShutterTestSectionProps
 >(function ShutterTestSection({
   readings,

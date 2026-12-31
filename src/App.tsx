@@ -8,17 +8,17 @@ import { Sidebar } from "./components/Sidebar";
 import { usePersistedCamera } from "./hooks/usePersistedCamera";
 import { downloadReportAsJson } from "./utils/downloadJson";
 import { downloadReportAsPdf } from "./utils/downloadPdf";
-import { ShutterGraphRef } from "./components/ShutterGraph";
+import type { EvGraphRef } from "./components/EvGraph";
 
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const graphRef = useRef<ShutterGraphRef>(null);
+  const graphRef = useRef<EvGraphRef>(null);
 
   const handleNavigateToReadings = useCallback(() => {
-    const firstInput = document.getElementById("reading-input-0");
-    if (firstInput) {
-      firstInput.focus();
-    }
+    const firstInput =
+      document.getElementById("reading-before-0") ??
+      document.getElementById("reading-actual-0");
+    firstInput?.focus();
   }, []);
 
   const {
