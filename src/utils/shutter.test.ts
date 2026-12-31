@@ -2,6 +2,8 @@ import {
   msToFraction,
   fractionToMs,
   calculateEvDifference,
+  getToleranceForSpeed,
+  sortSlowToFast,
 } from "./shutter";
 
 describe("msToFraction", () => {
@@ -72,5 +74,31 @@ describe("calculateEvDifference", () => {
   it("handles fractional EV differences", () => {
     // 1.5x faster is about -0.58 EV (underexposed)
     expect(calculateEvDifference(1000, 667)).toBeCloseTo(-0.58, 1);
+  });
+});
+
+describe("getToleranceForSpeed", () => {
+  it("allows 0.25 EV at 1/125 and slower", () => {
+    expect(getToleranceForSpeed("1/125")).toBe(0.25);
+    expect(getToleranceForSpeed("1")).toBe(0.25);
+  });
+
+  it("allows 0.333 EV for speeds faster than 1/125", () => {
+    expect(getToleranceForSpeed("1/250")).toBe(0.333);
+  });
+});
+
+describe("sortSlowToFast", () => {
+  const toReadings = (speeds: string[]) => speeds.map((expectedTime) => ({ expectedTime }));
+
+  it("keeps speeds that are already slow to fast", () => {
+    const readings = toReadings(["2", "1", "1/60", "1/1000"]);
+    expect(sortSlowToFast(readings)).toEqual(readings);
+  });
+
+  it("reorders speeds saved fast to slow without changing the original", () => {
+    const readings = toReadings(["1/1000", "1/60", "1"]);
+    expect(sortSlowToFast(readings)).toEqual(toReadings(["1", "1/60", "1/1000"]));
+    expect(readings[0].expectedTime).toBe("1/1000");
   });
 });

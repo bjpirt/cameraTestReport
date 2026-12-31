@@ -71,4 +71,15 @@ describe("PDF Export", () => {
       });
     cy.get('[aria-label="Download report as JSON"]').should("exist");
   });
+
+  it("keeps the actions editable after exporting", () => {
+    cy.get('input[placeholder="Enter action..."]').type("Cleaned shutter{enter}");
+    cy.get('[aria-label="Download report as PDF"]').click();
+    cy.readFile(`${Cypress.config("downloadsFolder")}/camera-report-${new Date().toISOString().split("T")[0]}.pdf`, null);
+
+    cy.get('input[placeholder="Enter action..."]').type("Replaced seals{enter}");
+
+    cy.contains("Cleaned shutter").should("be.visible");
+    cy.contains("Replaced seals").should("be.visible");
+  });
 });

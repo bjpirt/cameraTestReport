@@ -1,23 +1,38 @@
 import { useState, useCallback, useRef } from "react";
 import { CameraMetadataForm } from "./components/CameraMetadataForm";
+import { TestSelector } from "./components/TestSelector";
 import { ShutterTestSection } from "./components/ShutterTestSection";
+import { AutoExposureSection } from "./components/AutoExposureSection";
+import { LightMeterSection } from "./components/LightMeterSection";
 import { ActionsPerformed } from "./components/ActionsPerformed";
 import { Notes } from "./components/Notes";
 import { Sidebar } from "./components/Sidebar";
 import { usePersistedCamera } from "./hooks/usePersistedCamera";
 import { downloadReportAsJson } from "./utils/downloadJson";
 import { downloadReportAsPdf } from "./utils/downloadPdf";
-import { ShutterGraphRef } from "./components/ShutterGraph";
+import type { EvGraphRef } from "./components/EvGraph";
+
+// The first reading in each section, in page order
+const FIRST_READING_IDS = [
+  "reading-before-0",
+  "reading-actual-0",
+  "ae-before-0",
+  "ae-after-0",
+  "meter-before-aperture-0",
+  "meter-after-aperture-0",
+];
 
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const graphRef = useRef<ShutterGraphRef>(null);
+  const graphRef = useRef<EvGraphRef>(null);
+  const autoExposureGraphRef = useRef<EvGraphRef>(null);
+  const lightMeterGraphRef = useRef<EvGraphRef>(null);
 
   const handleNavigateToReadings = useCallback(() => {
-    const firstInput = document.getElementById("reading-input-0");
-    if (firstInput) {
-      firstInput.focus();
-    }
+    const firstInput = FIRST_READING_IDS.map((id) => document.getElementById(id)).find(
+      (element) => element !== null
+    );
+    firstInput?.focus();
   }, []);
 
   const {
@@ -27,12 +42,18 @@ export function App() {
     notes,
     showBeforeColumn,
     showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+    lightMeter,
     setMetadata,
     setReadings,
     setActions,
     setNotes,
     setShowBeforeColumn,
     setShowMultipleMeasurements,
+    setEnabledTests,
+    setAutoExposure,
+    setLightMeter,
     cameras,
     currentCameraId,
     onAddCamera,
@@ -42,18 +63,36 @@ export function App() {
   } = usePersistedCamera();
 
   const handleDownloadJson = useCallback(() => {
-    downloadReportAsJson(metadata, readings, actions, notes);
-  }, [metadata, readings, actions, notes]);
+    downloadReportAsJson({
+      metadata,
+      readings,
+      actions,
+      notes,
+      showBeforeColumn,
+      showMultipleMeasurements,
+      enabledTests,
+      autoExposure,
+      lightMeter,
+    });
+  }, [
+    metadata,
+    readings,
+    actions,
+    notes,
+    showBeforeColumn,
+    showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+    lightMeter,
+  ]);
 
   const handleDownloadPdf = useCallback(async () => {
-    let graphImageDataUrl: string | undefined;
-
-    if (graphRef.current) {
-      const dataUrl = await graphRef.current.captureAsDataUrl();
-      if (dataUrl) {
-        graphImageDataUrl = dataUrl;
-      }
-    }
+    const [graphImageDataUrl, autoExposureGraphImageDataUrl, lightMeterGraphImageDataUrl] =
+      await Promise.all(
+        [graphRef, autoExposureGraphRef, lightMeterGraphRef].map(async (ref) =>
+          ref.current?.captureAsDataUrl()
+        )
+      );
 
     await downloadReportAsPdf({
       metadata,
@@ -62,9 +101,24 @@ export function App() {
       notes,
       showBeforeColumn,
       showMultipleMeasurements,
+      enabledTests,
+      autoExposure,
+      lightMeter,
       graphImageDataUrl,
+      autoExposureGraphImageDataUrl,
+      lightMeterGraphImageDataUrl,
     });
-  }, [metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements]);
+  }, [
+    metadata,
+    readings,
+    actions,
+    notes,
+    showBeforeColumn,
+    showMultipleMeasurements,
+    enabledTests,
+    autoExposure,
+    lightMeter,
+  ]);
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -156,16 +210,33 @@ export function App() {
             onChange={setMetadata}
             onNavigateToReadings={handleNavigateToReadings}
           />
-          <ShutterTestSection
-            ref={graphRef}
-            readings={readings}
-            onChange={setReadings}
-            showBeforeColumn={showBeforeColumn}
-            onShowBeforeColumnChange={setShowBeforeColumn}
-            showMultipleMeasurements={showMultipleMeasurements}
-            onShowMultipleMeasurementsChange={setShowMultipleMeasurements}
-            liveDataMode={metadata.liveDataMode}
-          />
+          <TestSelector enabledTests={enabledTests} onChange={setEnabledTests} />
+          {enabledTests.includes("shutter") && (
+            <ShutterTestSection
+              ref={graphRef}
+              readings={readings}
+              onChange={setReadings}
+              showBeforeColumn={showBeforeColumn}
+              onShowBeforeColumnChange={setShowBeforeColumn}
+              showMultipleMeasurements={showMultipleMeasurements}
+              onShowMultipleMeasurementsChange={setShowMultipleMeasurements}
+              liveDataMode={metadata.liveDataMode}
+            />
+          )}
+          {enabledTests.includes("autoExposure") && (
+            <AutoExposureSection
+              ref={autoExposureGraphRef}
+              autoExposure={autoExposure}
+              onChange={setAutoExposure}
+            />
+          )}
+          {enabledTests.includes("lightMeter") && (
+            <LightMeterSection
+              ref={lightMeterGraphRef}
+              lightMeter={lightMeter}
+              onChange={setLightMeter}
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <ActionsPerformed actions={actions} onChange={setActions} />
             <Notes notes={notes} onChange={setNotes} />

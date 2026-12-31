@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import { ShutterReading } from "../types/ShutterReading";
-import { fractionToMs, calculateEvDifference, msToFraction } from "../utils/shutter";
+import {
+  calculateEvDifference,
+  fractionToMs,
+  getToleranceForSpeed,
+  msToFraction,
+} from "../utils/shutter";
+import { formatEv, isWithinTolerance } from "../utils/ev";
 import {
   calculateAverage,
   formatRange,
@@ -227,25 +233,8 @@ export function ShutterReadingsTable({
     setManualExpandedRowId(manualExpandedRowId === id ? null : id);
   };
 
-  const formatEvDiff = (ev: number): string => {
-    const sign = ev >= 0 ? "+" : "";
-    return `${sign}${ev.toFixed(2)}`;
-  };
-
-  // Get tolerance for a given shutter speed (same logic as ShutterGraph)
-  // Speeds faster than 1/125 (< 8ms) get ±0.333 EV tolerance
-  // Slower speeds (1/125 and below, >= 8ms) get ±0.25 EV tolerance
-  const getToleranceForSpeed = (expectedTime: string): number => {
-    const ms = fractionToMs(expectedTime);
-    return ms >= 8 ? 0.25 : 0.333;
-  };
-
-  const getEvColor = (ev: number, expectedTime: string): string => {
-    const absEv = Math.abs(ev);
-    const tolerance = getToleranceForSpeed(expectedTime);
-    if (absEv <= tolerance) return "text-green-600";
-    return "text-red-600";
-  };
+  const getEvColor = (ev: number, expectedTime: string): string =>
+    isWithinTolerance(ev, getToleranceForSpeed(expectedTime)) ? "text-green-600" : "text-red-600";
 
   const formatAvgWithCount = (samples: number[]): string => {
     const avg = calculateAverage(samples);
@@ -380,7 +369,7 @@ export function ShutterReadingsTable({
                           {formatRange(reading.beforeSamples) ?? "—"}
                         </td>
                         <td className={`py-1.5 font-mono ${beforeEvDiff !== null ? getEvColor(beforeEvDiff, reading.expectedTime) : ""}`}>
-                          {beforeEvDiff !== null ? formatEvDiff(beforeEvDiff) : "—"}
+                          {beforeEvDiff !== null ? formatEv(beforeEvDiff) : "—"}
                         </td>
                       </>
                     )}
@@ -449,7 +438,7 @@ export function ShutterReadingsTable({
                   </>
                 )}
                 <td className={`py-1.5 font-mono ${evDiff !== null ? getEvColor(evDiff, reading.expectedTime) : ""}`}>
-                  {evDiff !== null ? formatEvDiff(evDiff) : "—"}
+                  {evDiff !== null ? formatEv(evDiff) : "—"}
                 </td>
                 <td className="py-1.5 text-center">
                   {readings.length > 1 && (

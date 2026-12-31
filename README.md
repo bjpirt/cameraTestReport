@@ -7,7 +7,10 @@ A client-side web application for generating camera test reports.
 ## Features
 
 - Log observed vs expected shutter speeds with EV difference calculations
-- Graphical visualization of shutter speed variance
+- Log auto exposure errors at a range of EVs, in named sets (e.g. per mode or aperture)
+- Check light meter readings against a known EV
+- Choose which tests each report includes
+- Graphs of shutter speed, auto exposure and light meter errors
 - Action log for camera servicing
 - Camera metadata (name, model, serial number, dates)
 - PDF export

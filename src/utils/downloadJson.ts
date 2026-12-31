@@ -1,33 +1,24 @@
-import { CameraMetadata } from "../types/CameraMetadata";
-import { ShutterReading } from "../types/ShutterReading";
+import type { CameraMetadata } from "../types/CameraMetadata";
+import type { StoredCamera } from "../schemas/reportSchema";
 
-export interface ReportData {
-  metadata: CameraMetadata;
-  readings: ShutterReading[];
-  actions: string[];
-  notes: string;
+export type ReportContent = Omit<StoredCamera, "id" | "createdAt" | "updatedAt">;
+
+export interface ReportData extends ReportContent {
   exportedAt: string;
 }
 
-export function downloadReportAsJson(
-  metadata: CameraMetadata,
-  readings: ShutterReading[],
-  actions: string[],
-  notes: string
-): void {
-  const reportData: ReportData = {
-    metadata,
-    readings,
-    actions,
-    notes,
-    exportedAt: new Date().toISOString(),
-  };
+export function buildReportData(report: ReportContent): ReportData {
+  return { ...report, exportedAt: new Date().toISOString() };
+}
+
+export function downloadReportAsJson(report: ReportContent): void {
+  const reportData = buildReportData(report);
 
   const jsonString = JSON.stringify(reportData, null, 2);
   const blob = new Blob([jsonString], { type: "application/json" });
   const url = URL.createObjectURL(blob);
 
-  const filename = generateFilename(metadata);
+  const filename = generateFilename(report.metadata);
 
   const link = document.createElement("a");
   link.href = url;

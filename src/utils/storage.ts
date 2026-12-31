@@ -1,5 +1,8 @@
 import { createEmptyCameraMetadata, type LiveDataMode } from "../types/CameraMetadata";
 import { createDefaultReadings } from "../types/ShutterReading";
+import { createDefaultAutoExposure } from "../types/AutoExposure";
+import { createDefaultLightMeter } from "../types/LightMeter";
+import { DEFAULT_ENABLED_TESTS } from "../types/TestType";
 import {
   type StoredCamera,
   type StoredData,
@@ -7,6 +10,7 @@ import {
   type LegacyReading,
   type Report,
   migrateReading,
+  repairActions,
 } from "../schemas/reportSchema";
 
 const STORAGE_KEY = "cameraTestReport";
@@ -15,24 +19,31 @@ const CURRENT_VERSION = 1;
 // Re-export types for consumers
 export type { StoredCamera, StoredData };
 
+function createCamera(id: string, liveDataMode?: LiveDataMode): StoredCamera {
+  const now = new Date().toISOString();
+  return {
+    id,
+    metadata: createEmptyCameraMetadata(liveDataMode),
+    readings: createDefaultReadings(),
+    actions: [],
+    notes: "",
+    showBeforeColumn: false,
+    showMultipleMeasurements: liveDataMode === "reveni",
+    enabledTests: DEFAULT_ENABLED_TESTS,
+    autoExposure: createDefaultAutoExposure(),
+    lightMeter: createDefaultLightMeter(),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function createDefaultStoredData(): StoredData {
   const defaultId = generateCameraId();
-  const now = new Date().toISOString();
   return {
     version: CURRENT_VERSION,
     currentCameraId: defaultId,
     cameras: {
-      [defaultId]: {
-        id: defaultId,
-        metadata: createEmptyCameraMetadata(),
-        readings: createDefaultReadings(),
-        actions: [],
-        notes: "",
-        showBeforeColumn: false,
-        showMultipleMeasurements: false,
-        createdAt: now,
-        updatedAt: now,
-      },
+      [defaultId]: createCamera(defaultId),
     },
   };
 }
@@ -64,6 +75,7 @@ function migrateData(data: StoredData): StoredData {
     if (!camera.actions) {
       camera.actions = [];
     }
+    camera.actions = repairActions(camera.actions);
     if (camera.notes === undefined) {
       camera.notes = "";
     }
@@ -72,6 +84,15 @@ function migrateData(data: StoredData): StoredData {
     }
     if (camera.showMultipleMeasurements === undefined) {
       camera.showMultipleMeasurements = false;
+    }
+    if (camera.enabledTests === undefined) {
+      camera.enabledTests = DEFAULT_ENABLED_TESTS;
+    }
+    if (camera.autoExposure === undefined) {
+      camera.autoExposure = createDefaultAutoExposure();
+    }
+    if (camera.lightMeter === undefined) {
+      camera.lightMeter = createDefaultLightMeter();
     }
     // Add createdTimestamp if missing (use createdAt as fallback)
     if (!camera.metadata.createdTimestamp) {
@@ -99,7 +120,7 @@ export function getCurrentCamera(data: StoredData): StoredCamera {
 
 export function updateCurrentCamera(
   data: StoredData,
-  updates: Partial<Pick<StoredCamera, "metadata" | "readings" | "actions" | "notes" | "showBeforeColumn" | "showMultipleMeasurements">>
+  updates: Partial<Omit<StoredCamera, "id" | "createdAt" | "updatedAt">>
 ): StoredData {
   const camera = data.cameras[data.currentCameraId];
   return {
@@ -117,23 +138,12 @@ export function updateCurrentCamera(
 
 export function addCamera(data: StoredData, liveDataMode?: LiveDataMode): StoredData {
   const newId = generateCameraId();
-  const now = new Date().toISOString();
   return {
     ...data,
     currentCameraId: newId,
     cameras: {
       ...data.cameras,
-      [newId]: {
-        id: newId,
-        metadata: createEmptyCameraMetadata(liveDataMode),
-        readings: createDefaultReadings(),
-        actions: [],
-        notes: "",
-        showBeforeColumn: false,
-        showMultipleMeasurements: liveDataMode === "reveni",
-        createdAt: now,
-        updatedAt: now,
-      },
+      [newId]: createCamera(newId, liveDataMode),
     },
   };
 }
@@ -144,22 +154,11 @@ export function deleteCamera(data: StoredData, cameraId: string): StoredData {
   // If deleting the last camera, create a new empty one
   if (cameraIds.length <= 1) {
     const newId = generateCameraId();
-    const now = new Date().toISOString();
     return {
       ...data,
       currentCameraId: newId,
       cameras: {
-        [newId]: {
-          id: newId,
-          metadata: createEmptyCameraMetadata(),
-          readings: createDefaultReadings(),
-          actions: [],
-          notes: "",
-          showBeforeColumn: false,
-          showMultipleMeasurements: false,
-          createdAt: now,
-          updatedAt: now,
-        },
+        [newId]: createCamera(newId),
       },
     };
   }
@@ -218,6 +217,9 @@ export function importCamera(
         notes: importedData.notes,
         showBeforeColumn: importedData.showBeforeColumn ?? false,
         showMultipleMeasurements: importedData.showMultipleMeasurements ?? false,
+        enabledTests: importedData.enabledTests ?? DEFAULT_ENABLED_TESTS,
+        autoExposure: importedData.autoExposure ?? createDefaultAutoExposure(),
+        lightMeter: importedData.lightMeter ?? createDefaultLightMeter(),
         createdAt: now,
         updatedAt: now,
       },

@@ -3,11 +3,32 @@ import pdfFonts from "pdfmake/build/vfs_fonts";
 import type { TDocumentDefinitions, Content, TableCell } from "pdfmake/interfaces";
 import { CameraMetadata } from "../types/CameraMetadata";
 import { ShutterReading } from "../types/ShutterReading";
-import { fractionToMs, calculateEvDifference } from "./shutter";
+import type { TestType } from "../types/TestType";
+import type { AutoExposure, AutoExposureSet } from "../types/AutoExposure";
+import type { LightMeter } from "../types/LightMeter";
+import { getSetColor } from "./autoExposure";
+import { formatEv, isWithinTolerance } from "./ev";
+import { fractionToMs, calculateEvDifference, getToleranceForSpeed } from "./shutter";
+import { calculateIndicatedEv, calculateMeterError, type IndicationField } from "./lightMeter";
 import { calculateAverage } from "./statistics";
 
 // Initialize pdfmake with fonts
 pdfMake.vfs = pdfFonts.vfs;
+
+const TABLE_LAYOUT = {
+  hLineWidth: () => 0.5,
+  vLineWidth: () => 0.5,
+  hLineColor: () => "#e5e7eb",
+  vLineColor: () => "#e5e7eb",
+  paddingLeft: () => 4,
+  paddingRight: () => 4,
+  paddingTop: () => 2,
+  paddingBottom: () => 2,
+};
+
+function getEvColor(ev: number, tolerance: number): string {
+  return isWithinTolerance(ev, tolerance) ? "#16a34a" : "#dc2626";
+}
 
 interface PdfReportOptions {
   metadata: CameraMetadata;
@@ -16,37 +37,37 @@ interface PdfReportOptions {
   notes: string;
   showBeforeColumn: boolean;
   showMultipleMeasurements: boolean;
-  graphImageDataUrl?: string;
+  enabledTests: TestType[];
+  autoExposure: AutoExposure;
+  lightMeter: LightMeter;
+  graphImageDataUrl?: string | null;
+  autoExposureGraphImageDataUrl?: string | null;
+  lightMeterGraphImageDataUrl?: string | null;
 }
 
 export async function downloadReportAsPdf(
   options: PdfReportOptions
 ): Promise<void> {
-  const { metadata, readings, actions, notes, showBeforeColumn, showMultipleMeasurements, graphImageDataUrl } = options;
+  const docDefinition = createDocumentDefinition(options);
 
-  const docDefinition = createDocumentDefinition(
-    metadata,
-    readings,
-    actions,
-    notes,
-    showBeforeColumn,
-    showMultipleMeasurements,
-    graphImageDataUrl
-  );
-
-  const filename = generateFilename(metadata);
+  const filename = generateFilename(options.metadata);
   pdfMake.createPdf(docDefinition).download(filename);
 }
 
-function createDocumentDefinition(
-  metadata: CameraMetadata,
-  readings: ShutterReading[],
-  actions: string[],
-  notes: string,
-  showBeforeColumn: boolean,
-  showMultipleMeasurements: boolean,
-  graphImageDataUrl?: string
-): TDocumentDefinitions {
+function createDocumentDefinition({
+  metadata,
+  readings,
+  actions,
+  notes,
+  showBeforeColumn,
+  showMultipleMeasurements,
+  enabledTests,
+  autoExposure,
+  lightMeter,
+  graphImageDataUrl,
+  autoExposureGraphImageDataUrl,
+  lightMeterGraphImageDataUrl,
+}: PdfReportOptions): TDocumentDefinitions {
   const content: Content[] = [
     // Title
     {
@@ -60,13 +81,30 @@ function createDocumentDefinition(
     createMetadataSection(metadata),
   ];
 
-  // Graph Section (if image provided) - before readings table
-  if (graphImageDataUrl) {
-    content.push(createGraphSection(graphImageDataUrl));
+  if (enabledTests.includes("shutter")) {
+    // Graph Section (if image provided) - before readings table
+    if (graphImageDataUrl) {
+      content.push(createGraphSection("Shutter Speed Graph", graphImageDataUrl));
+    }
+
+    // Shutter Speed Readings Section
+    content.push(createReadingsSection(readings, showBeforeColumn, showMultipleMeasurements));
   }
 
-  // Shutter Speed Readings Section
-  content.push(createReadingsSection(readings, showBeforeColumn, showMultipleMeasurements));
+  if (enabledTests.includes("autoExposure")) {
+    if (autoExposureGraphImageDataUrl) {
+      content.push(createGraphSection("Auto Exposure Graph", autoExposureGraphImageDataUrl));
+      content.push(createAutoExposureLegend(autoExposure));
+    }
+    content.push(createAutoExposureSection(autoExposure));
+  }
+
+  if (enabledTests.includes("lightMeter")) {
+    if (lightMeterGraphImageDataUrl) {
+      content.push(createGraphSection("Light Meter Graph", lightMeterGraphImageDataUrl));
+    }
+    content.push(createLightMeterSection(lightMeter));
+  }
 
   // Actions Section
   if (actions.length > 0) {
@@ -242,17 +280,8 @@ function createReadingsSection(
 
     if (measurementAvg !== null) {
       const ev = calculateEvDifference(expectedMs, measurementAvg);
-      const sign = ev > 0 ? "+" : "";
-      evDiff = `${sign}${ev.toFixed(2)}`;
-
-      const absEv = Math.abs(ev);
-      if (absEv > 0.5) {
-        evColor = "#dc2626"; // red
-      } else if (absEv > 0.25) {
-        evColor = "#f59e0b"; // amber
-      } else {
-        evColor = "#16a34a"; // green
-      }
+      evDiff = formatEv(ev);
+      evColor = getEvColor(ev, getToleranceForSpeed(reading.expectedTime));
     }
 
     if (showMultipleMeasurements) {
@@ -298,26 +327,17 @@ function createReadingsSection(
           widths,
           body: [headerRow, ...dataRows],
         },
-        layout: {
-          hLineWidth: () => 0.5,
-          vLineWidth: () => 0.5,
-          hLineColor: () => "#e5e7eb",
-          vLineColor: () => "#e5e7eb",
-          paddingLeft: () => 4,
-          paddingRight: () => 4,
-          paddingTop: () => 2,
-          paddingBottom: () => 2,
-        },
+        layout: TABLE_LAYOUT,
       },
-      { text: "", pageBreak: "after" },
     ],
   };
 }
 
-function createGraphSection(graphImageDataUrl: string): Content {
+function createGraphSection(title: string, graphImageDataUrl: string): Content {
   return {
+    unbreakable: true,
     stack: [
-      { text: "Shutter Speed Graph", style: "sectionHeader" },
+      { text: title, style: "sectionHeader" },
       {
         image: graphImageDataUrl,
         width: 500,
@@ -328,12 +348,150 @@ function createGraphSection(graphImageDataUrl: string): Content {
   };
 }
 
+// The legend on the page isn't part of the captured graph image
+function createAutoExposureLegend({ sets, showBefore }: AutoExposure): Content {
+  return {
+    text: [
+      ...sets.map((set, index) => ({
+        text: `—  ${set.name || "Untitled set"}      `,
+        color: getSetColor(index),
+      })),
+      ...(showBefore ? [{ text: "Dashed: before    Solid: after", color: "#6b7280" }] : []),
+    ],
+    fontSize: 9,
+    alignment: "center",
+  };
+}
+
+function createAutoExposureSection({ sets, showBefore, tolerance }: AutoExposure): Content {
+  const heading: Content[] = [
+    { text: "Auto Exposure Readings", style: "sectionHeader" },
+    { text: `Tolerance: ±${tolerance} EV`, style: "label", margin: [0, 0, 0, 8] },
+  ];
+
+  // Keep the heading on the same page as the first table
+  return {
+    stack: sets.map((set, index) =>
+      createAutoExposureSetTable(set, showBefore, tolerance, index === 0 ? heading : [])
+    ),
+  };
+}
+
+function createErrorCell(error: number | null, tolerance: number): TableCell {
+  return {
+    text: error === null ? "—" : formatEv(error),
+    style: "tableCell",
+    alignment: "center",
+    color: error === null ? "#000000" : getEvColor(error, tolerance),
+  };
+}
+
+function createAutoExposureSetTable(
+  set: AutoExposureSet,
+  showBefore: boolean,
+  tolerance: number,
+  heading: Content[]
+): Content {
+  const headers = showBefore ? ["EV", "Before (EV)", "After (EV)"] : ["EV", "Error (EV)"];
+
+  return {
+    unbreakable: true,
+    margin: [0, 0, 0, 8],
+    stack: [
+      ...heading,
+      { text: set.name || "Untitled set", fontSize: 10, bold: true, margin: [0, 0, 0, 3] },
+      {
+        table: {
+          headerRows: 1,
+          widths: headers.map(() => "*"),
+          body: [
+            headers.map((text) => ({ text, style: "tableHeader", alignment: "center" as const })),
+            ...set.readings.map((reading) => [
+              { text: String(reading.ev), style: "tableCell", alignment: "center" as const },
+              ...(showBefore ? [createErrorCell(reading.before, tolerance)] : []),
+              createErrorCell(reading.after, tolerance),
+            ]),
+          ],
+        },
+        layout: TABLE_LAYOUT,
+      },
+    ],
+  };
+}
+
+function createLightMeterSection({
+  readings,
+  showBefore,
+  iso,
+  tolerance,
+}: LightMeter): Content {
+  const headers = showBefore
+    ? ["EV", "Before", "Error (EV)", "After", "Error (EV)"]
+    : ["EV", "Meter setting", "Reads as", "Error (EV)"];
+  const createCell = (text: string): TableCell => ({
+    text,
+    style: "tableCell",
+    alignment: "center",
+  });
+
+  const rows = readings.map((reading): TableCell[] => {
+    const createSettingCell = (field: IndicationField) => {
+      const { aperture, speed } = reading[field];
+      const isComplete = calculateIndicatedEv(reading[field], iso) !== null;
+      return createCell(isComplete ? `f/${aperture.replace(/^f\/?/i, "")} at ${speed}` : "—");
+    };
+    const createMeterErrorCell = (field: IndicationField) =>
+      createErrorCell(calculateMeterError(reading.ev, reading[field], iso), tolerance);
+
+    if (showBefore) {
+      return [
+        createCell(String(reading.ev)),
+        createSettingCell("before"),
+        createMeterErrorCell("before"),
+        createSettingCell("after"),
+        createMeterErrorCell("after"),
+      ];
+    }
+    const indicatedEv = calculateIndicatedEv(reading.after, iso);
+    return [
+      createCell(String(reading.ev)),
+      createSettingCell("after"),
+      createCell(indicatedEv === null ? "—" : `EV ${indicatedEv.toFixed(1)}`),
+      createMeterErrorCell("after"),
+    ];
+  });
+
+  return {
+    unbreakable: true,
+    stack: [
+      { text: "Light Meter Readings", style: "sectionHeader" },
+      {
+        text: `ISO ${iso}, tolerance: ±${tolerance} EV${showBefore ? ". Graph: grey before, blue after" : ""}`,
+        style: "label",
+        margin: [0, 0, 0, 3],
+      },
+      {
+        table: {
+          headerRows: 1,
+          widths: headers.map(() => "*"),
+          body: [
+            headers.map((text) => ({ text, style: "tableHeader", alignment: "center" as const })),
+            ...rows,
+          ],
+        },
+        layout: TABLE_LAYOUT,
+      },
+    ],
+  };
+}
+
 function createActionsSection(actions: string[]): Content {
   return {
     stack: [
       { text: "Actions Performed", style: "sectionHeader" },
       {
-        ul: actions,
+        // pdfmake modifies the array it is given, so pass a copy
+        ul: [...actions],
         fontSize: 11,
         margin: [0, 0, 0, 0],
       },
@@ -383,44 +541,4 @@ function sanitizeForFilename(str: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-}
-
-// Utility function to convert an SVG element to a data URL
-export async function svgToDataUrl(svgElement: SVGElement): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      reject(new Error("Could not get canvas context"));
-      return;
-    }
-
-    // Get SVG dimensions
-    const svgRect = svgElement.getBoundingClientRect();
-    const scale = 2; // Higher resolution for better quality
-    canvas.width = svgRect.width * scale;
-    canvas.height = svgRect.height * scale;
-
-    // Create image from SVG
-    const svgData = new XMLSerializer().serializeToString(svgElement);
-    const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(svgBlob);
-
-    const img = new Image();
-    img.onload = () => {
-      ctx.scale(scale, scale);
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, svgRect.width, svgRect.height);
-      ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-
-      const dataUrl = canvas.toDataURL("image/png");
-      resolve(dataUrl);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Failed to load SVG image"));
-    };
-    img.src = url;
-  });
 }

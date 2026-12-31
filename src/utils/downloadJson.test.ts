@@ -1,5 +1,8 @@
 import { jest } from "@jest/globals";
-import { downloadReportAsJson } from "./downloadJson";
+import { buildReportData, downloadReportAsJson, type ReportContent } from "./downloadJson";
+import { safeParseReport } from "../schemas/reportSchema";
+import { createDefaultAutoExposure } from "../types/AutoExposure";
+import { createDefaultLightMeter } from "../types/LightMeter";
 import { CameraMetadata } from "../types/CameraMetadata";
 import { ShutterReading } from "../types/ShutterReading";
 
@@ -60,13 +63,39 @@ describe("downloadReportAsJson", () => {
     { id: "r2", expectedTime: "1/500", beforeSamples: [], measurementSamples: [2.1] },
   ];
 
+  const createReport = (overrides: Partial<ReportContent> = {}): ReportContent => ({
+    metadata: createMetadata(),
+    readings: createReadings(),
+    actions: [],
+    notes: "",
+    showBeforeColumn: false,
+    showMultipleMeasurements: false,
+    enabledTests: ["shutter"],
+    autoExposure: createDefaultAutoExposure(),
+    lightMeter: createDefaultLightMeter(),
+    ...overrides,
+  });
+
+  it("exports display settings and test data that survive re-import", () => {
+    const report = createReport({
+      showBeforeColumn: true,
+      showMultipleMeasurements: true,
+      enabledTests: ["shutter", "lightMeter"],
+    });
+
+    const result = safeParseReport(JSON.parse(JSON.stringify(buildReportData(report))));
+
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject(report);
+  });
+
   it("creates a blob with JSON content", () => {
     const metadata = createMetadata();
     const readings = createReadings();
     const actions = ["Cleaned shutter"];
     const notes = "Test notes";
 
-    downloadReportAsJson(metadata, readings, actions, notes);
+    downloadReportAsJson(createReport({ metadata, readings, actions, notes }));
 
     expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
     expect(lastCreatedBlob).toBeInstanceOf(Blob);
@@ -75,7 +104,7 @@ describe("downloadReportAsJson", () => {
 
   it("creates a link element and triggers download", () => {
     const metadata = createMetadata();
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(mockCreateElement).toHaveBeenCalledWith("a");
     expect(mockAppendChild).toHaveBeenCalled();
@@ -85,14 +114,14 @@ describe("downloadReportAsJson", () => {
 
   it("revokes the object URL after download", () => {
     const metadata = createMetadata();
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(mockRevokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
   });
 
   it("generates filename with make, model, serial, and date", () => {
     const metadata = createMetadata();
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(lastCreatedLink.download).toBe("nikon-f3-12345-2024-01-15.json");
   });
@@ -104,7 +133,7 @@ describe("downloadReportAsJson", () => {
       serialNumber: "",
       serviceDate: "",
     });
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(lastCreatedLink.download).toBe("canon.json");
   });
@@ -116,7 +145,7 @@ describe("downloadReportAsJson", () => {
       serialNumber: "",
       serviceDate: "",
     });
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(lastCreatedLink.download).toBe("camera-report.json");
   });
@@ -128,7 +157,7 @@ describe("downloadReportAsJson", () => {
       serialNumber: "12@345!",
       serviceDate: "2024-01-15",
     });
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(lastCreatedLink.download).toBe("nikon-canon-f3-hp-12-345-2024-01-15.json");
   });
@@ -140,7 +169,7 @@ describe("downloadReportAsJson", () => {
       serialNumber: "",
       serviceDate: "",
     });
-    downloadReportAsJson(metadata, createReadings(), [], "");
+    downloadReportAsJson(createReport({ metadata }));
 
     expect(lastCreatedLink.download).toBe("nikon.json");
   });
